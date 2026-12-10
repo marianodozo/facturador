@@ -16,9 +16,10 @@ Emite comprobantes reales contra los web services de ARCA (ex AFIP): **WSAA** pa
 | **Email** | Envío del comprobante con el PDF adjunto al email de facturación del cliente, manual o automático al autorizar, con asunto y cuerpo configurables. |
 | **Facturación** | Corrida por período que genera los borradores y aplica los ajustes pendientes. Un comprobante por servicio, o todos los del cliente juntos si está tildado *Agrupar en una factura*. Saltea los servicios que ya tienen comprobante del período. |
 | **Control previo** | Pantalla de revisión con validaciones de nivel *error* y *advertencia*. Nada se envía a ARCA hasta aprobarlo. Los borradores se pueden descartar de a uno o en lote. |
-| **Comprobantes** | Facturas A/B/C, notas de crédito y de débito A/B/C. PDF con CAE y QR obligatorio. |
+| **Comprobantes** | Facturas A/B/C, notas de crédito y de débito A/B/C. PDF con CAE y QR obligatorio. Estado de cobro en el listado y en la ficha. |
+| **Cobranzas** | Registro de cobros con imputación a facturas (automática por antigüedad o a mano), saldo a cuenta, anulación de cobros, deuda por cliente con antigüedad por tramos y cuenta corriente. |
 | **Usuarios** | Roles `ADMIN`, `FACTURADOR` y `LECTURA`, con auditoría de acciones. |
-| **Tablero** | KPIs: facturado del mes y variación, MRR/ARR, IVA débito fiscal, ticket promedio, pendiente de emitir, servicios por facturar, ajustes pendientes, tasa de rechazo de ARCA, serie de 12 meses y top de clientes. |
+| **Tablero** | KPIs: facturado del mes y variación, MRR/ARR, IVA débito fiscal, ticket promedio, pendiente de emitir, servicios por facturar, ajustes pendientes, tasa de rechazo de ARCA, serie de 12 meses y top de clientes. Cobranzas: cobrado del mes, deuda total, deuda vencida con su porcentaje, días promedio de cobro y clientes con más deuda. |
 
 ## Tipos de comprobante
 
@@ -32,6 +33,9 @@ El tipo se determina solo, según la condición frente al IVA del emisor y del r
 
 Las notas de crédito y débito conservan la letra de la factura que corrigen, y se envían a ARCA con
 el comprobante asociado. Los códigos usados son los de WSFEv1: 1/2/3 (A), 6/7/8 (B), 11/12/13 (C).
+
+Una nota de crédito deja la factura original en estado `ANULADO` **sólo si la cubre entera**. Una
+nota parcial la deja viva, con el saldo remanente en la cuenta corriente del cliente.
 
 ## Stack
 
@@ -48,8 +52,8 @@ npm run db:seed               # usuario admin, empresa, punto de venta e índice
 npm run dev
 ```
 
-`npm run verificar` corre las comprobaciones de lógica fiscal, del formulario de servicios y del
-avance de la próxima facturación, sin necesidad de base.
+`npm run verificar` corre las comprobaciones de lógica fiscal, del formulario de servicios, del
+avance de la próxima facturación y de saldos y cobranzas, sin necesidad de base.
 
 Generar los secretos:
 
@@ -139,6 +143,33 @@ maestra nunca queda en la base. El ticket de acceso se cachea 12 horas, como exi
 > autorizado no se borra, se corrige con una nota de crédito. Conviene probar primero en
 > homologación, que usa su propio certificado.
 
+## Cobranzas
+
+Una cuenta corriente clásica:
+
+```
+saldo del cliente = facturas y notas de débito − notas de crédito − cobros
+```
+
+Un cobro se registra una vez (fecha, medio, importe, referencia) y se imputa a uno o varios
+comprobantes. La imputación no cambia el saldo del cliente: sirve para saber *cuál* factura quedó
+paga y, con eso, para la antigüedad de la deuda. Lo que se cobra sin imputar queda como **saldo a
+cuenta** y se descuenta del total que debe.
+
+- **Imputación automática**: cancela las facturas más viejas primero, por fecha de vencimiento.
+- **Imputación manual**: se eligen los importes factura por factura. No se puede imputar más de lo
+  que la factura debe ni más que el importe del cobro.
+- **Antigüedad**: al día, 1-30, 31-60, 61-90 y +90 días, contados desde el vencimiento de cada
+  comprobante. Una factura sin fecha de vencimiento (contado) se considera vencida desde su emisión.
+- **Anulación**: un cobro mal cargado no se borra, se anula con su motivo. Deja de descontar deuda
+  en el momento, pero queda el registro de qué se había imputado. Sólo el rol `ADMIN` puede anular.
+- **Días promedio de cobro**: ponderado por importe sobre los cobros de los últimos 6 meses, así
+  una factura chica cobrada tarde no distorsiona el número.
+
+Las retenciones de IVA, Ganancias e IIBB todavía no se registran: por ahora, si un cliente retiene,
+el cobro entra por lo que efectivamente se recibió y la factura queda con el saldo de la retención
+abierto.
+
 ## Flujo de trabajo
 
 1. **Clientes** → alta con CUIT y condición frente al IVA.
@@ -179,6 +210,8 @@ src/lib/arca/wsfev1.ts        SOAP de facturación: FECAESolicitar y padrones
 src/lib/fiscal.ts             tablas de ARCA, tipos de comprobante y cálculo de IVA
 src/lib/ajustes.ts            motor de ajuste por índice y periodicidad
 src/lib/facturacion.ts        corrida, control previo y emisión
+src/lib/cobranzas.ts          saldos, antigüedad e imputación (puro)
+src/lib/cobranzas-datos.ts    consultas de cuenta corriente y KPIs de cobranza
 src/lib/pdf.ts                PDF del comprobante con QR
 src/lib/kpi.ts                indicadores del tablero
 src/app/(app)/...             pantallas
@@ -223,6 +256,7 @@ El asunto y el cuerpo aceptan variables: `{comprobante}`, `{numero}`, `{empresa}
 
 ## Pendientes conocidos
 
+- Retenciones de IVA, Ganancias e IIBB con su certificado, al registrar el cobro.
 - Percepciones y otros tributos (el modelo ya tiene `importeTributos`, falta la carga).
 - Facturas M y de exportación (E) — la estructura está, falta la pantalla.
 - Conciliación de cobranzas.

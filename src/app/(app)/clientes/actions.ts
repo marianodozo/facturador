@@ -127,6 +127,10 @@ export async function eliminarCliente(id: string) {
       "El cliente tiene comprobantes emitidos: no se puede eliminar, sólo desactivar",
     );
   }
+  const cobros = await prisma.cobro.count({ where: { clienteId: id } });
+  if (cobros > 0) {
+    throw new Error("El cliente tiene cobros registrados: no se puede eliminar, sólo desactivar");
+  }
   await prisma.cliente.delete({ where: { id } });
   await registrarAuditoria({
     usuarioId: sesion.sub,

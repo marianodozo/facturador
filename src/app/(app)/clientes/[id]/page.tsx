@@ -48,11 +48,16 @@ export default async function ClientePage({ params }: { params: Promise<{ id: st
       <Titulo
         descripcion={`Código ${cliente.codigo}`}
         acciones={
-          puedeEditar ? (
-            <BotonLink href={`/servicios/nuevo?cliente=${cliente.id}`} variante="secundario">
-              Agregar servicio
+          <>
+            <BotonLink href={`/cobranzas/${cliente.id}`} variante="secundario">
+              Cuenta corriente
             </BotonLink>
-          ) : null
+            {puedeEditar && (
+              <BotonLink href={`/servicios/nuevo?cliente=${cliente.id}`} variante="secundario">
+                Agregar servicio
+              </BotonLink>
+            )}
+          </>
         }
       >
         {cliente.razonSocial}

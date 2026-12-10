@@ -36,6 +36,8 @@ model Usuario {
   corridas               CorridaFacturacion[]
   ajustes                AjusteServicio[]
   auditoria              Auditoria[]
+  cobrosCreados          Cobro[] @relation("CobroCreadoPor")
+  cobrosAnulados         Cobro[] @relation("CobroAnuladoPor")
 
   @@index([rol, activo])
 }
@@ -197,6 +199,7 @@ model Cliente {
 
   servicios    Servicio[]
   comprobantes Comprobante[]
+  cobros       Cobro[]
 
   @@index([activo])
   @@index([razonSocial])
@@ -461,8 +464,9 @@ model Comprobante {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  items     ComprobanteItem[]
-  lineasIVA ComprobanteIVA[]
+  items        ComprobanteItem[]
+  lineasIVA    ComprobanteIVA[]
+  imputaciones CobroImputacion[]
 
   @@unique([tipo, ptoVtaId, numero])
   @@index([clienteId, fechaEmision])
@@ -502,4 +506,71 @@ model ComprobanteIVA {
   importe       Decimal     @db.Decimal(18, 2)
 
   @@unique([comprobanteId, alicuotaId])
+}
+
+// ---------------------------------------------------------------------------
+// Cobranzas
+// ---------------------------------------------------------------------------
+
+enum MedioPago {
+  TRANSFERENCIA
+  EFECTIVO
+  CHEQUE
+  DEBITO_AUTOMATICO
+  TARJETA
+  OTRO
+}
+
+/// Un cobro recibido de un cliente.
+///
+/// Se imputa a uno o varios comprobantes; lo que no se imputa queda como saldo
+/// a cuenta del cliente y se puede aplicar a una factura posterior. El importe
+/// del cobro es el total recibido: la suma de las imputaciones nunca puede
+/// superarlo.
+model Cobro {
+  id        String  @id @default(cuid())
+  clienteId String
+  cliente   Cliente @relation(fields: [clienteId], references: [id])
+
+  fecha      DateTime
+  medio      MedioPago @default(TRANSFERENCIA)
+  importe    Decimal   @db.Decimal(18, 2)
+  moneda     String    @default("PES")
+  cotizacion Decimal   @default(1) @db.Decimal(18, 6)
+  referencia String? // nº de transferencia, de cheque, cupón
+  notas      String?
+
+  /// Un cobro mal cargado no se borra: se anula y deja de descontar deuda.
+  /// Las imputaciones quedan, para poder reconstruir qué se había imputado.
+  anuladoAt       DateTime?
+  anuladoById     String?
+  anuladoBy       Usuario?  @relation("CobroAnuladoPor", fields: [anuladoById], references: [id], onDelete: SetNull)
+  motivoAnulacion String?
+
+  createdById String?
+  createdBy   Usuario? @relation("CobroCreadoPor", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  imputaciones CobroImputacion[]
+
+  @@index([clienteId, fecha])
+  @@index([anuladoAt])
+}
+
+/// Parte de un cobro aplicada a un comprobante puntual.
+model CobroImputacion {
+  id      String @id @default(cuid())
+  cobroId String
+  cobro   Cobro  @relation(fields: [cobroId], references: [id], onDelete: Cascade)
+
+  comprobanteId String
+  comprobante   Comprobante @relation(fields: [comprobanteId], references: [id], onDelete: Cascade)
+
+  importe Decimal @db.Decimal(18, 2)
+
+  createdAt DateTime @default(now())
+
+  @@unique([cobroId, comprobanteId])
+  @@index([comprobanteId])
 }

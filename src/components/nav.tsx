@@ -10,6 +10,7 @@ const ITEMS: { href: string; label: string; roles: Rol[] }[] = [
   { href: "/servicios", label: "Servicios", roles: ["ADMIN", "FACTURADOR", "LECTURA"] },
   { href: "/facturacion", label: "Facturación", roles: ["ADMIN", "FACTURADOR"] },
   { href: "/comprobantes", label: "Comprobantes", roles: ["ADMIN", "FACTURADOR", "LECTURA"] },
+  { href: "/cobranzas", label: "Cobranzas", roles: ["ADMIN", "FACTURADOR", "LECTURA"] },
   { href: "/indices", label: "Índices", roles: ["ADMIN", "FACTURADOR", "LECTURA"] },
   { href: "/configuracion", label: "Configuración", roles: ["ADMIN", "FACTURADOR"] },
   { href: "/usuarios", label: "Usuarios", roles: ["ADMIN"] },

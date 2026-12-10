@@ -7,10 +7,13 @@ import {
   NOMBRE_COMPROBANTE,
   NOMBRE_CONDICION_IVA,
   discriminaIVA,
+  esNotaCredito,
   formatearCuit,
   formatearMoneda,
   formatearNumero,
+  redondear,
 } from "@/lib/fiscal";
+import { NOMBRE_MEDIO_PAGO } from "@/lib/cobranzas";
 import type { Validacion } from "@/lib/facturacion";
 import { Alerta, Boton, Campo, Card, Input, Tabla, Td, Th, Titulo } from "@/components/ui";
 import { EstadoBadge } from "@/components/estados";
@@ -34,6 +37,10 @@ export default async function ComprobantePage({ params }: { params: Promise<{ id
       puntoVenta: true,
       comprobanteAsociado: { include: { puntoVenta: true } },
       comprobantesHijos: { include: { puntoVenta: true } },
+      imputaciones: {
+        include: { cobro: { select: { id: true, fecha: true, medio: true, referencia: true, anuladoAt: true } } },
+        orderBy: { createdAt: "asc" },
+      },
       createdBy: { select: { nombre: true } },
       autorizadoBy: { select: { nombre: true } },
       corrida: true,
@@ -47,6 +54,15 @@ export default async function ComprobantePage({ params }: { params: Promise<{ id
   const discrimina = discriminaIVA(c.tipo);
   const observaciones = (c.observaciones as { codigo: string; mensaje: string }[] | null) ?? [];
   const erroresArca = (c.errores as { mensaje: string }[] | null) ?? [];
+
+  // Estado de cobro: sólo tiene sentido en un comprobante que genera deuda
+  const cobros = c.imputaciones.filter((i) => !i.cobro.anuladoAt);
+  const cobrado = cobros.reduce((a, i) => a + dec(i.importe), 0);
+  const acreditado = c.comprobantesHijos
+    .filter((h) => h.estado === "AUTORIZADO" && esNotaCredito(h.tipo))
+    .reduce((a, h) => a + dec(h.importeTotal), 0);
+  const saldoCobro = redondear(dec(c.importeTotal) - cobrado - acreditado);
+  const muestraCobranza = c.estado === "AUTORIZADO" && !esNotaCredito(c.tipo);
 
   const puedeEmitir = puede(sesion.rol, "comprobantes:emitir");
   const puedeEscribir = puede(sesion.rol, "comprobantes:escribir");
@@ -320,6 +336,66 @@ export default async function ComprobantePage({ params }: { params: Promise<{ id
           </div>
         </Card>
       </div>
+
+      {muestraCobranza && (
+        <div className="mb-4">
+          <Card
+            title="Cobranza"
+            descripcion={
+              saldoCobro <= 0.01
+                ? "Cobrado en su totalidad"
+                : `Saldo pendiente ${formatearMoneda(saldoCobro, c.moneda)}`
+            }
+            acciones={
+              <Link
+                href={`/cobranzas/${c.clienteId}`}
+                className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Cuenta corriente
+              </Link>
+            }
+          >
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <p className="text-xs text-gray-500">Total</p>
+                <p className="tabular mt-0.5 font-medium">
+                  {formatearMoneda(dec(c.importeTotal), c.moneda)}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-500">Cobrado{acreditado > 0 ? " y acreditado" : ""}</p>
+                <p className="tabular mt-0.5 font-medium text-emerald-700">
+                  {formatearMoneda(cobrado + acreditado, c.moneda)}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-500">Saldo</p>
+                <p
+                  className={`tabular mt-0.5 font-medium ${
+                    saldoCobro > 0.01 ? "text-gray-900" : "text-emerald-700"
+                  }`}
+                >
+                  {formatearMoneda(Math.max(0, saldoCobro), c.moneda)}
+                </p>
+              </div>
+            </div>
+
+            {cobros.length > 0 && (
+              <ul className="mt-4 space-y-1 border-t border-gray-100 pt-3 text-sm">
+                {cobros.map((i) => (
+                  <li key={i.id} className="flex justify-between">
+                    <span className="text-gray-600">
+                      {i.cobro.fecha.toLocaleDateString("es-AR")} · {NOMBRE_MEDIO_PAGO[i.cobro.medio]}
+                      {i.cobro.referencia ? ` ${i.cobro.referencia}` : ""}
+                    </span>
+                    <span className="tabular">{formatearMoneda(dec(i.importe), c.moneda)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+      )}
 
       {(c.comprobanteAsociado || c.comprobantesHijos.length > 0) && (
         <div className="mb-4">

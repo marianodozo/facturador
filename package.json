@@ -16,7 +16,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",
     "pdf:muestra": "tsx scripts/muestra-pdf.ts",
-    "verificar": "tsx scripts/verificar-servicio.ts && tsx scripts/verificar-agrupacion.ts && tsx scripts/verificar-proxima-facturacion.ts"
+    "verificar": "tsx scripts/verificar-servicio.ts && tsx scripts/verificar-agrupacion.ts && tsx scripts/verificar-proxima-facturacion.ts && tsx scripts/verificar-cobranzas.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

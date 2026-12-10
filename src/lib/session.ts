@@ -48,6 +48,7 @@ export const PERMISOS = {
     "clientes:leer", "clientes:escribir",
     "servicios:leer", "servicios:escribir",
     "comprobantes:leer", "comprobantes:escribir", "comprobantes:emitir", "comprobantes:anular",
+    "cobranzas:leer", "cobranzas:escribir", "cobranzas:anular",
     "indices:leer", "indices:escribir",
     "config:leer", "config:escribir",
     "usuarios:leer", "usuarios:escribir",
@@ -57,6 +58,7 @@ export const PERMISOS = {
     "clientes:leer", "clientes:escribir",
     "servicios:leer", "servicios:escribir",
     "comprobantes:leer", "comprobantes:escribir", "comprobantes:emitir",
+    "cobranzas:leer", "cobranzas:escribir",
     "indices:leer", "indices:escribir",
     "config:leer",
   ],
@@ -64,6 +66,7 @@ export const PERMISOS = {
     "clientes:leer",
     "servicios:leer",
     "comprobantes:leer",
+    "cobranzas:leer",
     "indices:leer",
   ],
 } as const;

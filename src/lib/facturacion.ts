@@ -574,11 +574,33 @@ export async function emitirComprobante(
         });
       }
 
+      /**
+       * Una nota de crédito anula la factura original sólo si la cubre entera.
+       *
+       * Antes se anulaba con cualquier nota, incluso parcial, y el saldo
+       * remanente desaparecía de la cuenta corriente: la factura quedaba
+       * fuera de la deuda aunque el cliente todavía debiera la diferencia.
+       */
       if (esNotaCredito(c.tipo) && c.comprobanteAsociadoId) {
-        await tx.comprobante.update({
+        const original = await tx.comprobante.findUnique({
           where: { id: c.comprobanteAsociadoId },
-          data: { estado: "ANULADO" },
+          select: { importeTotal: true },
         });
+        const acreditado = await tx.comprobante.aggregate({
+          where: {
+            comprobanteAsociadoId: c.comprobanteAsociadoId,
+            estado: "AUTORIZADO",
+            tipo: { in: ["NOTA_CREDITO_A", "NOTA_CREDITO_B", "NOTA_CREDITO_C"] },
+          },
+          _sum: { importeTotal: true },
+        });
+
+        if (original && dec(acreditado._sum.importeTotal) >= dec(original.importeTotal) - 0.01) {
+          await tx.comprobante.update({
+            where: { id: c.comprobanteAsociadoId },
+            data: { estado: "ANULADO" },
+          });
+        }
       }
     });
 

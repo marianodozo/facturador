@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requerirSesion } from "@/lib/auth";
 import { calcularKpis } from "@/lib/kpi";
+import { calcularKpisCobranza } from "@/lib/cobranzas-datos";
 import { formatearMoneda, NOMBRE_COMPROBANTE } from "@/lib/fiscal";
 import { Badge, Card, Tabla, Td, Th, Titulo, Vacio } from "@/components/ui";
 import type { TipoComprobante } from "@prisma/client";
@@ -68,7 +69,7 @@ function GraficoMensual({ serie }: { serie: { periodo: string; total: number }[]
 
 export default async function TableroPage() {
   await requerirSesion();
-  const k = await calcularKpis();
+  const [k, cob] = await Promise.all([calcularKpis(), calcularKpisCobranza()]);
 
   const variacion =
     k.variacionMensual === null
@@ -128,6 +129,77 @@ export default async function TableroPage() {
           tono={k.comprobantesRechazados > 0 ? "alerta" : "ok"}
         />
       </div>
+
+      <h2 className="mt-6 mb-3 text-sm font-semibold text-gray-900">Cobranzas</h2>
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Metrica
+          etiqueta="Cobrado del mes"
+          valor={formatearMoneda(cob.cobradoMes)}
+          detalle={`Mes anterior ${formatearMoneda(cob.cobradoMesAnterior)}`}
+          tono={cob.cobradoMes >= cob.cobradoMesAnterior ? "ok" : "alerta"}
+          href="/cobranzas"
+        />
+        <Metrica
+          etiqueta="Deuda total"
+          valor={formatearMoneda(cob.deudaTotal)}
+          detalle="Facturas autorizadas sin cobrar"
+          href="/cobranzas"
+        />
+        <Metrica
+          etiqueta="Deuda vencida"
+          valor={formatearMoneda(cob.deudaVencida)}
+          detalle={
+            cob.porcentajeVencido !== null
+              ? `${cob.porcentajeVencido}% de la deuda`
+              : "Sin deuda pendiente"
+          }
+          tono={cob.deudaVencida > 0 ? "alerta" : "ok"}
+          href="/cobranzas?solo=vencida"
+        />
+        <Metrica
+          etiqueta="Días promedio de cobro"
+          valor={cob.diasPromedioCobro !== null ? `${cob.diasPromedioCobro} días` : "—"}
+          detalle="Ponderado por importe, últimos 6 meses"
+        />
+      </div>
+
+      {cob.topDeudores.length > 0 && (
+        <div className="mt-4">
+          <Card title="Clientes con más deuda" descripcion="Con los días del comprobante más atrasado">
+            <Tabla>
+              <thead>
+                <tr>
+                  <Th>Cliente</Th>
+                  <Th className="text-right">Atraso</Th>
+                  <Th className="text-right">Saldo</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {cob.topDeudores.map((d) => (
+                  <tr key={d.id} className="hover:bg-gray-50">
+                    <Td>
+                      <Link href={`/cobranzas/${d.id}`} className="font-medium hover:text-marca-700">
+                        {d.razonSocial}
+                      </Link>
+                    </Td>
+                    <Td className="tabular text-right">
+                      {d.dias > 0 ? (
+                        <span className={d.dias > 90 ? "font-medium text-red-700" : "text-amber-700"}>
+                          {d.dias} días
+                        </span>
+                      ) : (
+                        <span className="text-gray-400">al día</span>
+                      )}
+                    </Td>
+                    <Td className="tabular text-right font-medium">{formatearMoneda(d.saldo)}</Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Tabla>
+          </Card>
+        </div>
+      )}
 
       {k.certificadoVenceEnDias !== null && k.certificadoVenceEnDias < 45 && (
         <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">

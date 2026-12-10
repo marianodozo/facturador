@@ -2,9 +2,11 @@ import Link from "next/link";
 import { prisma, dec } from "@/lib/db";
 import { requerirSesion } from "@/lib/auth";
 import { NOMBRE_COMPROBANTE, formatearMoneda, formatearNumero } from "@/lib/fiscal";
-import { Alerta, Boton, Card, Tabla, Td, Th, Titulo, Vacio } from "@/components/ui";
+import { Alerta, Badge, Boton, Card, Tabla, Td, Th, Titulo, Vacio } from "@/components/ui";
 import { puede } from "@/lib/session";
 import { descartarBorradores, descartarUno } from "./actions";
+import { estadoDeCobroDe } from "@/lib/cobranzas-datos";
+import { NOMBRE_ESTADO_COBRO } from "@/lib/cobranzas";
 import { EstadoBadge } from "@/components/estados";
 import type { EstadoComprobante, TipoComprobante } from "@prisma/client";
 
@@ -50,6 +52,8 @@ export default async function ComprobantesPage({
   const total = comprobantes
     .filter((c) => c.estado === "AUTORIZADO")
     .reduce((a, c) => a + (c.tipo.startsWith("NOTA_CREDITO") ? -1 : 1) * dec(c.importeTotal), 0);
+
+  const cobro = await estadoDeCobroDe(comprobantes);
 
   const puedeEscribir = puede(sesion.rol, "comprobantes:escribir");
   const esFiltroDeBorradores = estado === "BORRADOR" || estado === "OBSERVADO";
@@ -134,6 +138,7 @@ export default async function ComprobantesPage({
                 <Th>Fecha</Th>
                 <Th>Estado</Th>
                 <Th>CAE</Th>
+                <Th>Cobro</Th>
                 <Th className="text-right">Total</Th>
                 <Th />
               </tr>
@@ -157,6 +162,21 @@ export default async function ComprobantesPage({
                     <EstadoBadge estado={c.estado} />
                   </Td>
                   <Td className="tabular text-xs text-gray-500">{c.cae ?? "—"}</Td>
+                  <Td>
+                    {(() => {
+                      const e = cobro.get(c.id);
+                      if (!e) return <span className="text-xs text-gray-400">—</span>;
+                      return (
+                        <Badge
+                          tono={
+                            e.estado === "COBRADO" ? "verde" : e.estado === "PARCIAL" ? "ambar" : "rojo"
+                          }
+                        >
+                          {NOMBRE_ESTADO_COBRO[e.estado]}
+                        </Badge>
+                      );
+                    })()}
+                  </Td>
                   <Td className="tabular text-right font-medium">
                     {formatearMoneda(dec(c.importeTotal), c.moneda)}
                   </Td>
